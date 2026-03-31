@@ -1,0 +1,119 @@
+# ===============================
+# RESET ANYDESK - POWERSHELL
+# ===============================
+
+Write-Host "Resetando AnyDesk..." -ForegroundColor Cyan
+
+# Verifica se está como administrador
+$admin = [Security.Principal.WindowsPrincipal] `
+([Security.Principal.WindowsIdentity]::GetCurrent())
+
+if (-not $admin.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    Write-Host "Execute como administrador!" -ForegroundColor Red
+    pause
+    exit
+}
+
+# Caminhos
+$allUsers = $env:ALLUSERSPROFILE + "\AnyDesk"
+$appData = $env:APPDATA + "\AnyDesk"
+$temp = $env:TEMP
+
+# ===============================
+# FUNÇÃO PARA PARAR ANYDESK
+# ===============================
+function Stop-AnyDesk {
+
+    Write-Host "Parando serviço AnyDesk..."
+
+    $service = Get-Service -Name AnyDesk -ErrorAction SilentlyContinue
+
+    if ($service -and $service.Status -ne "Stopped") {
+        Stop-Service AnyDesk -Force
+        Start-Sleep 2
+    }
+
+    Get-Process AnyDesk -ErrorAction SilentlyContinue | Stop-Process -Force
+}
+
+# ===============================
+# FUNÇÃO PARA INICIAR ANYDESK
+# ===============================
+function Start-AnyDesk {
+
+    Write-Host "Iniciando serviço AnyDesk..."
+
+    Start-Service AnyDesk -ErrorAction SilentlyContinue
+    Start-Sleep 3
+
+    $any1 = "$env:ProgramFiles(x86)\AnyDesk\AnyDesk.exe"
+    $any2 = "$env:ProgramFiles\AnyDesk\AnyDesk.exe"
+
+    if (Test-Path $any1) { Start-Process $any1 }
+    if (Test-Path $any2) { Start-Process $any2 }
+}
+
+# ===============================
+# PARAR
+# ===============================
+Stop-AnyDesk
+
+# ===============================
+# APAGAR CONFIG
+# ===============================
+Write-Host "Removendo configurações..."
+
+Remove-Item "$allUsers\service.conf" -Force -ErrorAction SilentlyContinue
+Remove-Item "$appData\service.conf" -Force -ErrorAction SilentlyContinue
+
+# Backup
+Copy-Item "$appData\user.conf" "$temp" -Force -ErrorAction SilentlyContinue
+
+Remove-Item "$temp\thumbnails" -Recurse -Force -ErrorAction SilentlyContinue
+Copy-Item "$appData\thumbnails" "$temp\thumbnails" -Recurse -Force -ErrorAction SilentlyContinue
+
+# Limpar pasta
+Remove-Item "$allUsers\*" -Force -Recurse -ErrorAction SilentlyContinue
+Remove-Item "$appData\*" -Force -Recurse -ErrorAction SilentlyContinue
+
+# ===============================
+# INICIAR
+# ===============================
+Start-AnyDesk
+
+# ===============================
+# AGUARDAR NOVO ID
+# ===============================
+Write-Host "Aguardando novo ID..."
+
+$systemConf = "$allUsers\system.conf"
+
+while ($true) {
+
+    if (Test-Path $systemConf) {
+
+        $content = Get-Content $systemConf
+
+        if ($content -match "ad.anynet.id=") {
+            break
+        }
+    }
+
+    Start-Sleep 1
+}
+
+# ===============================
+# RESTAURAR
+# ===============================
+Stop-AnyDesk
+
+Move-Item "$temp\user.conf" "$appData\user.conf" -Force -ErrorAction SilentlyContinue
+
+Copy-Item "$temp\thumbnails" "$appData\thumbnails" -Recurse -Force -ErrorAction SilentlyContinue
+
+Remove-Item "$temp\thumbnails" -Recurse -Force -ErrorAction SilentlyContinue
+
+Start-AnyDesk
+
+Write-Host "Concluído!" -ForegroundColor Green
+pause
